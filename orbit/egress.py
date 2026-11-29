@@ -22,6 +22,12 @@ class Destination:
         }
 
 
+@dataclasses.dataclass(frozen=True)
+class Policy:
+    destinations: tuple[Destination, ...] = ()
+    proxy: Destination | None = None
+
+
 def parse_destination(value):
     try:
         protocol, address, port = value.split(':')

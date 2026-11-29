@@ -31,10 +31,18 @@ def load_template():
 
 class Creator:
     def __init__(
-        self, repository, template, sleep=time.sleep, clock=orb_model.utcnow
+        self,
+        repository,
+        template,
+        egress_policy=None,
+        sleep=time.sleep,
+        clock=orb_model.utcnow,
     ):
+        policy = egress_policy or egress.Policy()
         self._repository = repository
         self._template = template
+        self._egress_rules = egress.rules(policy.destinations, policy.proxy)
+        self._user_data = egress.user_data(policy.destinations, policy.proxy)
         self._sleep = sleep
         self._clock = clock
 
@@ -144,17 +152,7 @@ class Creator:
             self._sleep(CONF.orbs.reservation_poll_interval)
         return False
 
-    @staticmethod
-    def _parameters(orb, public_key):
-        destinations = [
-            egress.parse_destination(value)
-            for value in CONF.orbs.egress_destinations
-        ]
-        proxy = (
-            egress.parse_proxy(CONF.orbs.egress_proxy)
-            if CONF.orbs.egress_proxy
-            else None
-        )
+    def _parameters(self, orb, public_key):
         return {
             'orb_id': orb.id,
             'reservation_id': orb.reservation_id,
@@ -162,6 +160,6 @@ class Creator:
             'public_key': public_key,
             'public_network': CONF.orbs.public_network,
             'ssh_allowed_cidr': orb.ssh_allowed_cidr,
-            'egress_rules': egress.rules(destinations, proxy),
-            'user_data': egress.user_data(destinations, proxy),
+            'egress_rules': list(self._egress_rules),
+            'user_data': self._user_data,
         }

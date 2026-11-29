@@ -155,14 +155,16 @@ def check_api_options():
             raise InvalidOption(
                 f'[orbs] ssh_allowed_cidr is not an IPv4 network: {e}'
             ) from e
+    destinations = []
     for value in CONF.orbs.egress_destinations:
         try:
-            egress.parse_destination(value)
+            destinations.append(egress.parse_destination(value))
         except ValueError as e:
             raise InvalidOption(f'[orbs] egress_destinations: {e}') from e
+    proxy = None
     if CONF.orbs.egress_proxy:
         try:
-            egress.parse_proxy(CONF.orbs.egress_proxy)
+            proxy = egress.parse_proxy(CONF.orbs.egress_proxy)
         except ValueError as e:
             raise InvalidOption(f'[orbs] egress_proxy: {e}') from e
     if CONF.orbs.ready_timeout <= CONF.orbs.creation_timeout:
@@ -171,3 +173,4 @@ def check_api_options():
             'both count from the creation request, and the machine boots '
             'only after the stack is created.'
         )
+    return egress.Policy(tuple(destinations), proxy)

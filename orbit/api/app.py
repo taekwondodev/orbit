@@ -16,13 +16,15 @@ def create_app(orbs):
 
 
 def create_wsgi_app():
-    conf.check_api_options()
+    egress_policy = conf.check_api_options()
     engine = enginefacade.writer.get_engine()
     # The only schema. create_all creates the table where missing and never
     # alters an existing one: a change to the table needs a new database.
     db_api.metadata.create_all(engine)
     repository = db_api.OrbRepository(engine)
-    creator = creation.Creator(repository, creation.load_template())
+    creator = creation.Creator(
+        repository, creation.load_template(), egress_policy=egress_policy
+    )
     orbs = service.Orbs(repository, clients.for_auth, creator)
     return auth_token.AuthProtocol(
         create_app(orbs).wsgi_app, {'oslo_config_config': CONF}

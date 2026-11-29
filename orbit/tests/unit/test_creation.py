@@ -195,9 +195,20 @@ class TestCreator(unittest.TestCase):
             'egress_destinations', ['udp:10.0.0.2:53'], 'orbs'
         )
         conf.CONF.set_override('egress_proxy', '172.24.4.1:4750', 'orbs')
+        creator = creation.Creator(
+            self.repository,
+            'template-text',
+            egress_policy=conf.check_api_options(),
+            sleep=self.clock.sleep,
+            clock=self.clock,
+        )
         self.activate_after(polls=1)
 
-        self.creator.run(self.orb, self.clients, fakes.PUBLIC_KEY)
+        with mock.patch(
+            'orbit.egress.parse_destination',
+            side_effect=AssertionError('egress config must not be re-parsed'),
+        ):
+            creator.run(self.orb, self.clients, fakes.PUBLIC_KEY)
 
         parameters = self.heat.created[0][2]
         self.assertEqual(
