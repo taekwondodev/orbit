@@ -2,12 +2,15 @@
 (function ($) {
   'use strict';
 
+  var STATUS_MESSAGES = {
+    401: 'Your session has expired. Sign in again to resume automatic updates.',
+    403: 'Access denied',
+    404: 'This orb is no longer available'
+  };
+
   function elapsed(ms) {
     var seconds = Math.max(0, Math.round(ms / 1000));
-    if (seconds < 60) {
-      return seconds + ' s';
-    }
-    return Math.floor(seconds / 60) + ' min';
+    return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
   }
 
   function statuses($table) {
@@ -18,11 +21,35 @@
     return seen;
   }
 
+  function tableMarkup($table) {
+    return $table.find('tbody').html() + $table.find('tfoot').html();
+  }
+
+  function highlight($table, before) {
+    var $changed = $table.find('tbody tr[data-object-id]').filter(function () {
+      return before[this.getAttribute('data-object-id')] !== this.getAttribute('data-orbit-status');
+    });
+    if (!$changed.length) {
+      return;
+    }
+    $changed.addClass('orbit-changed');
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        $changed.removeClass('orbit-changed');
+      });
+    });
+  }
+
   horizon.addInitFunction(function () {
     $('[data-orbit-live]').each(function () {
       var $root = $(this);
       var $content = $root.find('.orbit-live-content');
       var $status = $root.find('.orbit-live-status');
+      var $message = $status.find('.orbit-live-message');
+      var $age = $status.find('.orbit-live-age');
+      var $login = $status.find('.orbit-live-login');
+      var dot = $status.find('.orbit-live-dot')[0];
+      var $initialTable = $content.find('table.datatable');
       var timer;
       var ticker;
       var request;
@@ -30,86 +57,73 @@
       var pendingRefresh = false;
       var failed = false;
       var lastUpdate = Date.now();
-      var lastMarkup;
-      var lastOverview;
+      var lastOverview = $content.find('.orbit-overview').prop('outerHTML');
+      var lastMarkup = $initialTable.length
+        ? tableMarkup($initialTable)
+        : $content.html().trim();
 
       function showAge() {
-        var age = elapsed(Date.now() - lastUpdate);
-        $status.find('.orbit-live-age').text(
-          (failed ? '· data from ' : '· updated ') + age + ' ago');
+        var prefix = failed ? '· data from ' : '· updated ';
+        $age.text(prefix + elapsed(Date.now() - lastUpdate) + ' ago');
       }
 
       function showStatus(message, failure, login) {
         failed = failure;
         $status.toggleClass('orbit-stale', failure);
-        var $message = $status.find('.orbit-live-message');
         // The message is a live region: rewriting it would announce it again.
         if ($message.text() !== message) {
           $message.text(message);
         }
-        $status.find('.orbit-live-login').prop('hidden', !login);
+        $login.prop('hidden', !login);
         showAge();
       }
 
       function unavailable(status) {
-        var message = 'Unable to update; retrying automatically';
-        if (status === 401) {
-          message = 'Your session has expired. Sign in again to resume automatic updates.';
-        } else if (status === 403) {
-          message = 'Access denied';
-        } else if (status === 404) {
-          message = 'This orb is no longer available';
-        }
+        var message = STATUS_MESSAGES[status] || 'Unable to update; retrying automatically';
         showStatus(message, true, status === 401);
       }
 
-      function highlight($table, before) {
-        var $changed = $table.find('tbody tr[data-object-id]').filter(function () {
-          return before[this.getAttribute('data-object-id')] !== this.getAttribute('data-orbit-status');
-        });
-        $changed.addClass('orbit-changed');
-        window.requestAnimationFrame(function () {
-          window.requestAnimationFrame(function () {
-            $changed.removeClass('orbit-changed');
-          });
-        });
+      function updateTable($table, $next) {
+        var $overview = $next.find('.orbit-overview');
+        var overview = $overview.prop('outerHTML');
+        if (overview !== lastOverview) {
+          $content.find('.orbit-overview').remove();
+          $content.prepend($overview);
+          lastOverview = overview;
+        }
+        var $nextTable = $next.find('table.datatable');
+        var markup = tableMarkup($nextTable);
+        if (markup !== lastMarkup) {
+          var before = statuses($table);
+          $table.find('tbody').replaceWith($nextTable.find('tbody'));
+          $table.find('tfoot').remove();
+          $table.append($nextTable.find('tfoot'));
+          if ($table[0].config) {
+            $table.trigger('update');
+          } else {
+            horizon.datatables.set_table_sorting($content);
+          }
+          horizon.datatables.qs[$table.attr('id')].cache();
+          highlight($table, before);
+          lastMarkup = markup;
+        }
       }
 
       function update(html) {
         var $next = $('<div>').append($.parseHTML(html));
         var $table = $content.find('table.datatable');
         if ($table.length) {
-          var $overview = $next.find('.orbit-overview');
-          var overview = $overview.prop('outerHTML');
-          if (overview !== lastOverview) {
-            $content.find('.orbit-overview').remove();
-            $content.prepend($overview);
-            lastOverview = overview;
+          updateTable($table, $next);
+        } else {
+          var trimmed = html.trim();
+          if (trimmed !== lastMarkup) {
+            $content.empty().append($next.contents());
+            lastMarkup = trimmed;
           }
-          var $nextTable = $next.find('table.datatable');
-          var markup = $nextTable.find('tbody').html() + $nextTable.find('tfoot').html();
-          if (markup !== lastMarkup) {
-            var before = statuses($table);
-            $table.find('tbody').replaceWith($nextTable.find('tbody'));
-            $table.find('tfoot').remove();
-            $table.append($nextTable.find('tfoot'));
-            if ($table[0].config) {
-              $table.trigger('update');
-            } else {
-              horizon.datatables.set_table_sorting($content);
-            }
-            horizon.datatables.qs[$table.attr('id')].cache();
-            highlight($table, before);
-            lastMarkup = markup;
-          }
-        } else if (html !== lastMarkup) {
-          $content.empty().append($next.contents());
-          lastMarkup = html;
         }
         lastUpdate = Date.now();
         showStatus('Live · updates every 5 seconds', false, false);
         // Forcing a reflow restarts the animation.
-        var dot = $status.find('.orbit-live-dot')[0];
         dot.classList.remove('orbit-tick');
         void dot.offsetWidth;
         dot.classList.add('orbit-tick');
@@ -167,16 +181,17 @@
         ticker = window.setInterval(showAge, 1000);
       }
 
-      lastOverview = $content.find('.orbit-overview').prop('outerHTML');
-      // Horizon's filter adds its "no results" row in the user's language;
-      // the panel is English only. Live snapshots replace the whole tbody,
-      // so the server's own empty message is never rewritten.
-      new window.MutationObserver(function (mutations) {
-        mutations.forEach(function (mutation) {
-          $(mutation.addedNodes).filter('tr.empty').children('td')
-            .text('No items to display.');
-        });
-      }).observe($content[0], {childList: true, subtree: true});
+      if ($initialTable.length) {
+        // Horizon's filter adds its "no results" row in the user's language;
+        // the panel is English only. Live snapshots replace the whole tbody,
+        // so the server's own empty message is never rewritten.
+        new window.MutationObserver(function (mutations) {
+          mutations.forEach(function (mutation) {
+            $(mutation.addedNodes).filter('tr.empty').children('td')
+              .text('No items to display.');
+          });
+        }).observe($content[0], {childList: true, subtree: true});
+      }
       document.addEventListener('visibilitychange', function () {
         window.clearTimeout(timer);
         if (!document.hidden) {

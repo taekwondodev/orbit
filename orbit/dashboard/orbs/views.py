@@ -5,14 +5,9 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views import generic
 from horizon import exceptions, tables, views
-from horizon.utils import memoized
 
 from orbit.dashboard import client
-from orbit.dashboard.exceptions import (
-    OrbitError,
-    OrbitUnauthorized,
-    OrbNotFound,
-)
+from orbit.dashboard.exceptions import OrbitError
 from orbit.dashboard.orbs import overview
 from orbit.dashboard.orbs import tables as orbs_tables
 
@@ -38,34 +33,26 @@ class LiveViewMixin(generic.TemplateView):
     def live(self):
         return self.request.GET.get('live') == '1'
 
+    def _live_response(self, payload, status=200):
+        response = JsonResponse(payload, status=status)
+        response['Cache-Control'] = 'no-store'
+        return response
+
     def get(self, request, *args, **kwargs):
         try:
             return super().get(request, *args, **kwargs)
         except OrbitError as error:
             if not self.live:
                 raise
-            if isinstance(error, OrbitUnauthorized):
-                status = 401
-            elif isinstance(error, OrbNotFound):
-                status = 404
-            else:
-                status = 503
-            response = JsonResponse({'error': str(error)}, status=status)
-            response['Cache-Control'] = 'no-store'
-            return response
+            return self._live_response({'error': str(error)}, error.status)
 
     def render_to_response(self, context, **response_kwargs):
         if not self.live:
             return super().render_to_response(context, **response_kwargs)
-        response = JsonResponse(
-            {
-                'html': render_to_string(
-                    self.fragment_template, context, request=self.request
-                )
-            }
+        html = render_to_string(
+            self.fragment_template, context, request=self.request
         )
-        response['Cache-Control'] = 'no-store'
-        return response
+        return self._live_response({'html': html})
 
 
 class IndexView(LiveViewMixin, tables.DataTableView):
@@ -104,8 +91,7 @@ class DetailView(LiveViewMixin, views.HorizonTemplateView):
     fragment_template = 'project/orbs/_detail.html'
     page_title = _('Orb Details')
 
-    @memoized.memoized_method
-    def _get_data(self):
+    def _get_orb(self):
         try:
             return client.orb_get(self.request, self.kwargs['orb_id'])
         except Exception:
@@ -122,7 +108,7 @@ class DetailView(LiveViewMixin, views.HorizonTemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        orb = self._get_data()
+        orb = self._get_orb()
         context['orb'] = orb
         context['status_badge'] = orbs_tables.status_badge(orb.status)
         states = orbs_tables.step_states(orb.status)

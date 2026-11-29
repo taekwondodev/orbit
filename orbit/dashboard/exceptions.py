@@ -4,12 +4,12 @@ its settings: it must import nothing from Horizon.
 
 
 class OrbitError(Exception):
-    pass
+    status = 503
 
 
 class OrbNotFound(OrbitError):
-    pass
+    status = 404
 
 
 class OrbitUnauthorized(OrbitError):
-    pass
+    status = 401

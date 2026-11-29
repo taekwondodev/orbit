@@ -9,14 +9,14 @@ from orbit.dashboard.orbs import overview
 
 CREATE_REQUEST = 'POST /v1/orbs'
 
-STATUS_DISPLAY_CHOICES = (
-    ('RESERVING', pgettext_lazy('Current status of an orb', 'Reserving')),
-    ('BUILDING', pgettext_lazy('Current status of an orb', 'Building')),
-    ('ACTIVE', pgettext_lazy('Current status of an orb', 'Active')),
-    ('ERROR', pgettext_lazy('Current status of an orb', 'Error')),
-    ('DELETING', pgettext_lazy('Current status of an orb', 'Deleting')),
-    ('DELETED', pgettext_lazy('Current status of an orb', 'Deleted')),
-)
+STATUS_LABELS = {
+    'RESERVING': pgettext_lazy('Current status of an orb', 'Reserving'),
+    'BUILDING': pgettext_lazy('Current status of an orb', 'Building'),
+    'ACTIVE': pgettext_lazy('Current status of an orb', 'Active'),
+    'ERROR': pgettext_lazy('Current status of an orb', 'Error'),
+    'DELETING': pgettext_lazy('Current status of an orb', 'Deleting'),
+    'DELETED': pgettext_lazy('Current status of an orb', 'Deleted'),
+}
 
 STEPS = ('RESERVING', 'BUILDING', 'ACTIVE')
 
@@ -24,7 +24,7 @@ IN_PROGRESS = ('RESERVING', 'BUILDING', 'DELETING')
 
 
 def status_label(status):
-    return dict(STATUS_DISPLAY_CHOICES).get(status, status)
+    return STATUS_LABELS.get(status, status)
 
 
 def step_states(status):
